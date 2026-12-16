@@ -1,0 +1,421 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Receptionist</title>
+
+<style>
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 18px;
+  font-family: Arial, sans-serif;
+  background: #101827;
+  color: white;
+}
+
+.container {
+  max-width: 600px;
+  margin: auto;
+}
+
+h1 {
+  text-align: center;
+  color: #38bdf8;
+}
+
+.subtitle {
+  text-align: center;
+  color: #cbd5e1;
+}
+
+.card {
+  background: #1e293b;
+  padding: 18px;
+  margin: 15px 0;
+  border-radius: 12px;
+}
+
+button, select, input, textarea {
+  width: 100%;
+  padding: 12px;
+  margin-top: 10px;
+  border: none;
+  border-radius: 7px;
+  font-size: 15px;
+}
+
+button {
+  background: #0284c7;
+  color: white;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+.stop {
+  background: #dc2626;
+}
+
+.delete {
+  background: #b91c1c;
+}
+
+input, textarea, select {
+  background: #334155;
+  color: white;
+}
+
+textarea {
+  resize: vertical;
+}
+
+.status {
+  color: #38bdf8;
+  text-align: center;
+  font-weight: bold;
+}
+
+.record {
+  background: #334155;
+  padding: 12px;
+  border-radius: 8px;
+  margin-top: 10px;
+  overflow-wrap: anywhere;
+}
+
+.small {
+  color: #cbd5e1;
+  font-size: 13px;
+}
+</style>
+</head>
+
+<body>
+<div class="container">
+
+<h1>AI Receptionist</h1>
+<p class="subtitle">Your personal voice assistant</p>
+
+<div class="card">
+<h3>Receptionist Settings</h3>
+
+<label>Select Language</label>
+<select id="language">
+<option value="en-IN">English</option>
+<option value="te-IN">Telugu</option>
+</select>
+
+<button onclick="startReceptionist()">Start Receptionist</button>
+<button class="stop" onclick="stopReceptionist()">Stop Receptionist</button>
+<button onclick="testVoice()">Test Voice</button>
+
+<p class="status" id="status">Status: Waiting</p>
+</div>
+
+<div class="card">
+<h3>Talk to Receptionist</h3>
+<button onclick="talkNow()">🎤 Talk Now</button>
+<p id="response">Assistant response will appear here.</p>
+</div>
+
+<div class="card">
+<h3>Caller Information</h3>
+
+<input id="callerName" placeholder="Caller Name">
+<input id="callerPhone" placeholder="Phone Number">
+<input id="callerReason" placeholder="Reason for Calling">
+<textarea id="callerMessage" placeholder="Message" rows="3"></textarea>
+
+<button onclick="saveCaller()">Save Caller Details</button>
+</div>
+
+<div class="card">
+<h3>Saved Caller Records</h3>
+<div id="records"></div>
+<button class="delete" onclick="deleteAll()">Delete All Records</button>
+</div>
+
+</div>
+
+<script>
+let recognition;
+let active = false;
+
+const languageSelect = document.getElementById("language");
+
+function speak(message) {
+  if (!("speechSynthesis" in window)) {
+    alert("Speech output is not supported in this browser.");
+    return;
+  }
+
+  window.speechSynthesis.cancel();
+
+  const speech = new SpeechSynthesisUtterance(message);
+  speech.lang = languageSelect.value;
+  speech.rate = 0.9;
+
+  window.speechSynthesis.speak(speech);
+}
+
+function startReceptionist() {
+  const SpeechRecognition =
+    window.SpeechRecognition || window.webkitSpeechRecognition;
+
+  if (!SpeechRecognition) {
+    document.getElementById("status").textContent =
+      "Speech recognition is not supported. Try Chrome.";
+    return;
+  }
+
+  active = true;
+  document.getElementById("status").textContent =
+    "Status: Receptionist started";
+
+  speak(
+    languageSelect.value === "te-IN"
+      ? "నమస్కారం. మీకు ఎలా సహాయం చేయగలను?"
+      : "Hello. Welcome. How can I help you?"
+  );
+}
+
+function stopReceptionist() {
+  active = false;
+
+  if (recognition) {
+    recognition.stop();
+  }
+
+  window.speechSynthesis.cancel();
+
+  document.getElementById("status").textContent =
+    "Status: Stopped";
+}
+
+function testVoice() {
+  speak(
+    languageSelect.value === "te-IN"
+      ? "నమస్కారం. నేను మీ ఏ ఐ రిసెప్షనిస్ట్."
+      : "Hello. I am your AI Receptionist. How can I help you?"
+  );
+}
+
+function talkNow() {
+  const SpeechRecognition =
+    window.SpeechRecognition || window.webkitSpeechRecognition;
+
+  if (!SpeechRecognition) {
+    alert("Speech recognition is not supported. Open this page in Chrome.");
+    return;
+  }
+
+  recognition = new SpeechRecognition();
+  recognition.lang = languageSelect.value;
+  recognition.continuous = false;
+  recognition.interimResults = false;
+
+  document.getElementById("status").textContent =
+    "Status: Listening...";
+
+  recognition.onresult = function(event) {
+    const message = event.results[0][0].transcript;
+
+    document.getElementById("callerMessage").value = message;
+
+    const answer = smartReply(message);
+
+    document.getElementById("response").textContent = answer;
+    document.getElementById("status").textContent =
+      "Status: Response ready";
+
+    speak(answer);
+  };
+
+  recognition.onerror = function(event) {
+    document.getElementById("status").textContent =
+      "Voice error: " + event.error;
+  };
+
+  recognition.onend = function() {
+    if (!active) {
+      document.getElementById("status").textContent =
+        "Status: Waiting";
+    }
+  };
+
+  recognition.start();
+}
+
+function smartReply(message) {
+  const text = message.toLowerCase();
+  const telugu = languageSelect.value === "te-IN";
+
+  if (
+    text.includes("hello") ||
+    text.includes("hi") ||
+    text.includes("నమస్కారం")
+  ) {
+    return telugu
+      ? "నమస్కారం. మీకు ఎలా సహాయం చేయగలను?"
+      : "Hello. How can I help you today?";
+  }
+
+  if (
+    text.includes("meet") ||
+    text.includes("appointment") ||
+    text.includes("speak")
+  ) {
+    return telugu
+      ? "దయచేసి మీ పేరు మరియు కలవడానికి కారణం చెప్పండి."
+      : "Sure. Please tell me your name and reason for the meeting.";
+  }
+
+  if (
+    text.includes("call") ||
+    text.includes("phone")
+  ) {
+    return telugu
+      ? "దయచేసి మీ సందేశాన్ని చెప్పండి. నేను దానిని నమోదు చేస్తాను."
+      : "Please tell me your message. I can save it for later.";
+  }
+
+  if (
+    text.includes("time") ||
+    text.includes("when")
+  ) {
+    return telugu
+      ? "దయచేసి మీకు కావాల్సిన సమయాన్ని వివరించండి."
+      : "Please tell me which time you would like to know about.";
+  }
+
+  if (
+    text.includes("address") ||
+    text.includes("location")
+  ) {
+    return telugu
+      ? "దయచేసి ఏ ప్రదేశం గురించి అడుగుతున్నారో చెప్పండి."
+      : "Please specify which location you are asking about.";
+  }
+
+  if (
+    text.includes("thank")
+  ) {
+    return telugu
+      ? "ధన్యవాదాలు. మీకు మంచి రోజు కావాలి."
+      : "You're welcome. Have a nice day!";
+  }
+
+  return telugu
+    ? "క్షమించండి. దయచేసి మరొకసారి వివరించండి."
+    : "Sorry, I didn't understand. Could you please explain again?";
+}
+
+function saveCaller() {
+  const name = document.getElementById("callerName").value.trim();
+  const phone = document.getElementById("callerPhone").value.trim();
+  const reason = document.getElementById("callerReason").value.trim();
+  const message = document.getElementById("callerMessage").value.trim();
+
+  if (!name && !phone && !reason && !message) {
+    alert("Enter at least one caller detail.");
+    return;
+  }
+
+  const records = JSON.parse(
+    localStorage.getItem("receptionistRecords") || "[]"
+  );
+
+  records.push({
+    name,
+    phone,
+    reason,
+    message,
+    date: new Date().toLocaleString()
+  });
+
+  localStorage.setItem(
+    "receptionistRecords",
+    JSON.stringify(records)
+  );
+
+  document.getElementById("callerName").value = "";
+  document.getElementById("callerPhone").value = "";
+  document.getElementById("callerReason").value = "";
+  document.getElementById("callerMessage").value = "";
+
+  showRecords();
+  alert("Caller details saved successfully.");
+}
+
+function showRecords() {
+  const records = JSON.parse(
+    localStorage.getItem("receptionistRecords") || "[]"
+  );
+
+  const area = document.getElementById("records");
+  area.innerHTML = "";
+
+  if (records.length === 0) {
+    area.textContent = "No caller records saved.";
+    return;
+  }
+
+  records.forEach(function(record, index) {
+    const div = document.createElement("div");
+    div.className = "record";
+
+    const details = document.createElement("p");
+    details.textContent =
+      "Name: " + (record.name || "-") +
+      "\nPhone: " + (record.phone || "-") +
+      "\nReason: " + (record.reason || "-") +
+      "\nMessage: " + (record.message || "-") +
+      "\nDate: " + record.date;
+
+    details.style.whiteSpace = "pre-line";
+
+    const button = document.createElement("button");
+    button.className = "delete";
+    button.textContent = "Delete Record";
+    button.onclick = function() {
+      deleteRecord(index);
+    };
+
+    div.appendChild(details);
+    div.appendChild(button);
+    area.appendChild(div);
+  });
+}
+
+function deleteRecord(index) {
+  const records = JSON.parse(
+    localStorage.getItem("receptionistRecords") || "[]"
+  );
+
+  records.splice(index, 1);
+
+  localStorage.setItem(
+    "receptionistRecords",
+    JSON.stringify(records)
+  );
+
+  showRecords();
+}
+
+function deleteAll() {
+  if (confirm("Delete all saved caller records?")) {
+    localStorage.removeItem("receptionistRecords");
+    showRecords();
+  }
+}
+
+showRecords();
+</script>
+
+</body>
+</html>
